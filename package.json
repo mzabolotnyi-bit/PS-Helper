@@ -3,7 +3,7 @@
   "private": true,
   "description": "Problem Solve tools: PS mobile form (Apps Script), AppSheetPrep, AppSheet docs and the PS Helper Chrome extension.",
   "scripts": {
-    "test": "node --test tests/",
+    "test": "node --test tests/qr-parser.test.js tests/server-items.test.js tests/processed-sync.test.js",
     "check": "node tools/check.mjs"
   }
 }
