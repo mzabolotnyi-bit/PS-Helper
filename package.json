@@ -1,0 +1,9 @@
+{
+  "name": "ps-helper",
+  "private": true,
+  "description": "Problem Solve tools: PS mobile form (Apps Script), AppSheetPrep, AppSheet docs and the PS Helper Chrome extension.",
+  "scripts": {
+    "test": "node --test tests/",
+    "check": "node tools/check.mjs"
+  }
+}

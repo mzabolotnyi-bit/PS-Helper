@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <style>
+    body{font:18px/1.6 Arial,sans-serif;margin:0;padding:32px 16px;color:#1f2937;background:#fff}
+    main{max-width:640px;margin:0 auto}
+    h1{font-size:24px;margin:0 0 16px}
+    progress{width:100%;height:14px;accent-color:#f85a00}
+    button{font:inherit;font-weight:700;color:#fff;background:#f85a00;border:0;border-radius:8px;padding:12px 20px;cursor:pointer}
+    .error{color:#b42318}
+  </style>
+</head>
+<body>
+  <main>
+    <h1>Problem Solve - PLR</h1>
+    <p id="status" role="status" aria-live="polite">Preparing download…</p>
+    <progress id="bar" max="1" value="0" hidden></progress>
+    <p><button id="again" type="button" hidden>Download again</button></p>
+  </main>
+  <script>
+  (() => {
+    'use strict';
+    const ZIP = <?!= JSON.stringify(zip).replace(/</g, '\\u003c') ?>;
+    const ERROR = <?!= JSON.stringify(error).replace(/</g, '\\u003c') ?>;
+    const PARALLEL = 4;
+    const $ = id => document.getElementById(id);
+    let blobUrl = '';
+    function status(text, failed) {
+      $('status').textContent = text; $('status').classList.toggle('error', !!failed);
+    }
+    function megabytes(bytes) { return (bytes / 1048576).toFixed(1) + ' MB'; }
+    function call(method, input) {
+      return new Promise((resolve, reject) => {
+        google.script.run.withSuccessHandler(resolve).withFailureHandler(reject)[method](input);
+      });
+    }
+    async function chunk(index) {
+      const input = {id: ZIP.id, sig: ZIP.sig, index: index};
+      // One retry per part, so a single network hiccup does not restart everything.
+      let text;
+      try { text = await call('getZipChunk', input); }
+      catch (_) { text = await call('getZipChunk', input); }
+      const binary = atob(text);
+      const bytes = new Uint8Array(binary.length);
+      for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+      return bytes;
+    }
+    function save() {
+      const a = document.createElement('a');
+      a.href = blobUrl; a.download = ZIP.name;
+      document.body.append(a); a.click(); a.remove();
+    }
+    async function run() {
+      const started = performance.now();
+      const count = Math.max(1, Math.ceil(ZIP.size / ZIP.chunk));
+      const parts = new Array(count);
+      let next = 0, received = 0;
+      $('bar').hidden = false;
+      status('Downloading ' + ZIP.name + ' (' + megabytes(ZIP.size) + '): 0%');
+      async function worker() {
+        while (next < count) {
+          const index = next++;
+          parts[index] = await chunk(index);
+          received += parts[index].length;
+          $('bar').value = received / ZIP.size;
+          status('Downloading ' + ZIP.name + ' (' + megabytes(ZIP.size) + '): ' +
+            Math.round(received / ZIP.size * 100) + '%');
+        }
+      }
+      await Promise.all(Array.from({length: Math.min(PARALLEL, count)}, worker));
+      const blob = new Blob(parts, {type: 'application/zip'});
+      if (blob.size !== ZIP.size) throw new Error('The archive is incomplete. Please reload the page.');
+      blobUrl = URL.createObjectURL(blob);
+      save();
+      status('Done: ' + ZIP.name + ' in ' + ((performance.now() - started) / 1000).toFixed(1) +
+        ' s. You can close this tab. If the download did not start, click the button below.');
+      $('again').hidden = false;
+    }
+    $('again').addEventListener('click', save);
+    if (ERROR || !ZIP) status(ERROR || 'Invalid download link.', true);
+    else run().catch(error => status('Download failed: ' +
+      (error && error.message ? error.message : String(error)), true));
+  })();
+  </script>
+</body>
+</html>

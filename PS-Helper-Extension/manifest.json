@@ -1,0 +1,73 @@
+{
+  "manifest_version": 3,
+  "name": "PS Helper",
+  "version": "0.17.0",
+  "description": "Problem Solve: opens the AWS order of the case open in AppSheet in its own window, with product photos and PPC history.",
+  "minimum_chrome_version": "116",
+  "permissions": [
+    "storage",
+    "scripting"
+  ],
+  "host_permissions": [
+    "https://aws.autodoc.de/*",
+    "https://www.appsheet.com/*",
+    "https://appsheet.com/*"
+  ],
+  "icons": {
+    "16": "assets/icons/brand-cross-16.png",
+    "32": "assets/icons/brand-cross-32.png",
+    "48": "assets/icons/brand-cross-48.png",
+    "128": "assets/icons/brand-cross-128.png"
+  },
+  "action": {
+    "default_title": "Open PS Helper window"
+  },
+  "background": {
+    "service_worker": "service-worker.js",
+    "type": "module"
+  },
+  "content_scripts": [
+    {
+      "matches": [
+        "https://www.appsheet.com/*",
+        "https://appsheet.com/*"
+      ],
+      "js": [
+        "content/appsheet.js"
+      ],
+      "run_at": "document_idle",
+      "all_frames": true,
+      "world": "ISOLATED",
+      "match_origin_as_fallback": true
+    },
+    {
+      "matches": [
+        "https://aws.autodoc.de/order/view/*"
+      ],
+      "js": [
+        "content/aws-order.js"
+      ],
+      "run_at": "document_idle",
+      "all_frames": false,
+      "world": "ISOLATED"
+    }
+  ],
+  "content_security_policy": {
+    "extension_pages": "script-src 'self'; object-src 'none'"
+  },
+  "web_accessible_resources": [
+    {
+      "resources": [
+        "content/aws-order-main.js",
+        "content/comment-templates.js",
+        "content/translate.js",
+        "content/aws-order.css",
+        "aws/*.js"
+      ],
+      "matches": [
+        "https://aws.autodoc.de/*"
+      ],
+      "use_dynamic_url": false
+    }
+  ]
+}
