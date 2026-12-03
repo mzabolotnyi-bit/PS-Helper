@@ -6,7 +6,8 @@
 
 Справа от страницы заказа (только в окне PS Helper) расширение показывает колонку; страница AWS сдвигается влево
 и остаётся полностью доступной. В шапке колонки — вкладки по процессам Problem Solve (выбранная запоминается):
-**PS Comments** (кейс из AppSheet, ниже) и **PS Send to client** (см. «Вкладка PS Send to client»).
+**PS Comments** (кейс из AppSheet, ниже), **PS Send to client** (см. «Вкладка PS Send to client») и **PS Dispose**
+(см. «Вкладка PS Dispose»).
 
 ### Вкладка PS Comments
 
@@ -114,6 +115,17 @@ Interaction ID) и короткие строки из слов с заглавн
 комментарий из колонки «Komentarz», теги — `span.red` с `#`). Тексты комментариев только показываются и нигде
 не сохраняются.
 
+### Вкладка PS Dispose
+
+То же самое, что PS Send to client (тот же код, `renderTagTab` с настройками из `TAG_TABS` в
+`content/aws-order-main.js`), но для комментариев с тегом **`#ret-utilization`**
+(`GET /comments?Filter[tags][]=order_comment_tag_ret-utilization&perPage=150`, по умолчанию «Not processed» —
+«Sprawdzony: Nie»): «Tags left», «Not processed / All», открытый заказ с рекламацией, фото, комментарием и историей
+PPC, список комментариев от старых к новым, подраздел **«List to utilize»** (Build list, Reload, Print pick list —
+заголовок листа «Pick list · Utilization», Copy table, Clear). Фильтр, подраздел и список у вкладок раздельные:
+`storage.local["ps.disposeFilter"]`, `["ps.disposeView"]`, `["ps.disposeList"]`. Новый тег — запись в
+`COMMENT_TAGS` (`aws/routes.js`) и в `TAG_TABS`.
+
 Колонку можно свернуть кнопкой › и растянуть, потянув за левый край (ширина и состояние запоминаются).
 Обычные вкладки AWS расширение не трогает.
 
@@ -123,7 +135,7 @@ Interaction ID) и короткие строки из слов с заглавн
 `submit=Szukaj` (поиски идут по одному), а также `GET /comments` с фильтром по тегу из списка `COMMENT_TAGS`,
 `GET /ajax/orders/comments/{id}.html` и `POST /ajax/orders/CommentloadDocs.json` (только `name` + `path` картинки
 из папки этого заказа)
-(вкладка PS Send to client). Фильтр Store Return AWS хранит в сессии, а GET с фильтром в адресе игнорирует, поэтому нужен POST.
+(вкладки PS Send to client и PS Dispose). Фильтр Store Return AWS хранит в сессии, а GET с фильтром в адресе игнорирует, поэтому нужен POST.
 Данные он не меняет, но после него Store Return, открытый вручную, показывает PPC последнего кейса. Позиции заказа берутся из уже открытой страницы. Окно переходит только по
 адресам `/order/view/<9 цифр>`.
 
@@ -184,6 +196,9 @@ Interaction ID) и короткие строки из слов с заглавн
 функция — минор (`0.7.0`). Номер виден в `chrome://extensions` — по нему проверяют, что после «Reload» загружена
 нужная сборка.
 
+- **0.18.0** (2026-12-03) — новая вкладка «PS Dispose»: комментарии с тегом `#ret-utilization` (Sprawdzony: Nie) со
+  всем функционалом PS Send to client и своим списком «List to utilize» / листом сборки «Pick list · Utilization».
+  Код вкладки обобщён под тег (`TAG_TABS`), списки и настройки двух вкладок хранятся раздельно.
 - **0.17.0** (2026-11-09) — List to be send: «Reload» (свежий список заказов и локализаций) и «Print pick list» —
   лист сборки A4, отсортированный по локализациям (701-01-4C-3 → 701-01-4C-4 → 701-02-4C-3…).
 - **0.16.0** (2026-11-06) — PS Send to client: подраздел «List to be send» — заказ, PPC, последняя локализация,

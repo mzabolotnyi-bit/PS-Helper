@@ -23,9 +23,10 @@
   `submit=Szukaj` (разрешено пользователем 2026-10-23; поиск по OrderID — для причины возврата в истории PPC,
   2026-11-05). Поиски выполнять по одному. `GET /comments?Filter[tags][]=<тег>&perPage=150[&Filter[used]=][&lastId=<id>&previousLastId=<id>]` (пустой
   `Filter[used]` — «Sprawdzony: Nie», только необработанные, 2026-11-06) — список
-  комментариев для вкладки «PS Send to client», все страницы по курсору «Newer →» (числовые `lastId`,
+  комментариев для вкладок «PS Send to client» и «PS Dispose», все страницы по курсору «Newer →» (числовые `lastId`,
   `previousLastId`, не больше 40 страниц, по одной), только теги из `COMMENT_TAGS` в `aws/routes.js`
-  (`order_comment_tag_ret-return-to-customer`, 2026-11-06). Тексты комментариев только показываются, не сохраняются.
+  (`order_comment_tag_ret-return-to-customer`, 2026-11-06; `order_comment_tag_ret-utilization` — вкладка
+  «PS Dispose», 2026-12-03). Тексты комментариев только показываются, не сохраняются.
   Фото из комментариев заказа (2026-11-06): `GET /ajax/orders/comments/{OrderID}.html` и
   `POST /ajax/orders/CommentloadDocs.json` ровно с полями `name` и `path` — только картинки
   (`COMMENT_PHOTO_*_RE` в `aws/routes.js`) из папки `/comments/docs/<этот OrderID>/`, без архивов. Фото держатся

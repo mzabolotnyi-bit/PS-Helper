@@ -13,12 +13,28 @@ import { sentencePairs, translateComment, translateFreeText } from "./translate.
 var COLLAPSED_KEY = "ps.sidebarCollapsed";
 var WIDTH_KEY = "ps.sidebarWidth";
 var TAB_KEY = "ps.sidebarTab";
-var SEND_FILTER_KEY = "ps.sendFilter";
-var SEND_VIEW_KEY = "ps.sendView";
-var SEND_LIST_KEY = "ps.sendList";
+// Tag tabs: AWS comments with one tag, the open order with its photos and a pick list of the
+// reclamation PPCs. Every tag has its own filter, sub-view and list (separate storage keys).
+var TAG_TABS = Object.freeze({
+  send: Object.freeze({
+    label: "PS Send to client",
+    tag: COMMENT_TAGS.returnToCustomer,
+    chip: "#ret-return-to-customer",
+    listTitle: "List to be send",
+    pickTitle: "Send to client",
+    keys: Object.freeze({ filter: "ps.sendFilter", view: "ps.sendView", list: "ps.sendList" })
+  }),
+  dispose: Object.freeze({
+    label: "PS Dispose",
+    tag: COMMENT_TAGS.utilization,
+    chip: "#ret-utilization",
+    listTitle: "List to utilize",
+    pickTitle: "Utilization",
+    keys: Object.freeze({ filter: "ps.disposeFilter", view: "ps.disposeView", list: "ps.disposeList" })
+  })
+});
 // Sidebar tabs, one per Problem Solve process.
-var TABS = Object.freeze({ comments: "PS Comments", send: "PS Send to client" });
-var SEND_TAG = COMMENT_TAGS.returnToCustomer;
+var TABS = Object.freeze({ comments: "PS Comments", ...Object.fromEntries(Object.entries(TAG_TABS).map(([name, config]) => [name, config.label])) });
 var DEFAULT_WIDTH = 440;
 var MIN_WIDTH = 300;
 var MAX_WIDTH_SHARE = 0.6;
@@ -38,14 +54,12 @@ var claimedUnits = new Map();
 var commentStates = new Map();
 var claimToken = 0;
 var activeTab = "comments";
-var sendLoaded = false;
-var sendToken = 0;
-// "Sprawdzony: Nie" filter of the Send to client list: only comments nobody has checked yet.
-var sendUncheckedOnly = true;
-// Sub-view of the Send to client tab: "comments" or "list" (List to be send).
-var sendView = "comments";
-// Set by "Reload" in List to be send: the redrawn tab rebuilds the list once its orders are loaded.
-var sendListReloadPending = false;
+// State of every tag tab: loaded once shown; token of the current render (a newer one cancels it);
+// uncheckedOnly — "Sprawdzony: Nie" filter (only comments nobody has checked yet); view — "comments"
+// or "list"; reloadPending — set by "Reload" in the list: the redrawn tab rebuilds the list once its
+// orders are loaded.
+var tagTabs = Object.fromEntries(Object.entries(TAG_TABS).map(([name, config]) => [name,
+  { name, config, section: null, loaded: false, token: 0, uncheckedOnly: true, view: "comments", reloadPending: false }]));
 var layout = { width: DEFAULT_WIDTH, collapsed: false };
 
 function el(tag, props = {}, ...children) {
@@ -163,18 +177,17 @@ function buildUi() {
   const comment = el("section", { class: "comment", hidden: true });
   const claimed = el("section", { class: "claimed" });
   const ppc = el("section", { class: "ppc" });
-  const send = el("section", { class: "send" });
   const tabButtons = Object.fromEntries(Object.entries(TABS).map(([name, label]) => [name,
     el("button", { type: "button", class: "tab", role: "tab", onclick: () => selectTab(name) }, label)]));
-  const panels = {
-    comments: el("div", { class: "content", role: "tabpanel" }, caseBox, comment, claimed, ppc),
-    send: el("div", { class: "content", role: "tabpanel", hidden: true }, send)
-  };
+  const panels = { comments: el("div", { class: "content", role: "tabpanel" }, caseBox, comment, claimed, ppc) };
+  for (const tab of Object.values(tagTabs)) {
+    tab.section = el("section", { class: "send" });
+    panels[tab.name] = el("div", { class: "content", role: "tabpanel", hidden: true }, tab.section);
+  }
   const aside = el("aside", { class: "ps" },
     el("div", { class: "resize", title: "Drag to resize", onpointerdown: startResize }),
     el("header", {}, toggle, el("strong", { class: "brand", text: "PS Helper" }), el("nav", { class: "tabs", role: "tablist" }, Object.values(tabButtons))),
-    panels.comments,
-    panels.send
+    Object.values(panels)
   );
   const lightbox = el("div", { class: "lightbox", hidden: true });
   root.append(aside, lightbox);
@@ -185,7 +198,7 @@ function buildUi() {
     saveLayout();
   });
   addEventListener("resize", () => applyLayout());
-  return { host, aside, toggle, caseBox, comment, claimed, ppc, send, tabButtons, panels, lightbox };
+  return { host, aside, toggle, caseBox, comment, claimed, ppc, tabButtons, panels, lightbox };
 }
 
 function selectTab(name, { save = true } = {}) {
@@ -197,17 +210,21 @@ function selectTab(name, { save = true } = {}) {
   }
   if (save) void chrome.storage.local.set({ [TAB_KEY]: activeTab }).catch(() => {
   });
-  if (activeTab === "send" && !sendLoaded) void renderSendToClient();
+  const tab = tagTabs[activeTab];
+  if (tab && !tab.loaded) void renderTagTab(tab);
 }
 
-// "PS Send to client": the order open on the left with all photos from its comments (carousel), and
-// below it the AWS comments tagged #ret-return-to-customer. Picking an order in the list opens it on
-// the left, in this window; the sidebar then shows its photos. Texts and photos are not stored.
-async function renderSendToClient() {
-  sendLoaded = true;
-  const token = ++sendToken;
-  const uncheckedOnly = sendUncheckedOnly;
-  const listUrl = awsUrl("commentsList", { tag: SEND_TAG, uncheckedOnly }).href;
+// Tag tab ("PS Send to client" — #ret-return-to-customer, "PS Dispose" — #ret-utilization): the order
+// open on the left with all photos from its comments (carousel), and below it the AWS comments with
+// the tab's tag. Picking an order in the list opens it on the left, in this window; the sidebar then
+// shows its photos. Texts and photos are not stored.
+async function renderTagTab(tab) {
+  tab.loaded = true;
+  const token = ++tab.token;
+  const alive = () => token === tab.token;
+  const { config } = tab;
+  const uncheckedOnly = tab.uncheckedOnly;
+  const listUrl = awsUrl("commentsList", { tag: config.tag, uncheckedOnly }).href;
   const selected = el("div", { class: "send-selected" });
   const ownComments = el("div", { class: "send-own" });
   const list = el("div", { class: "send-list" });
@@ -228,7 +245,7 @@ async function renderSendToClient() {
     const visible = applySearch();
     count.textContent = search.value.trim() ? `${visible} of ${shown.length} comments` : `${shown.length} comments`;
   });
-  // How many #ret-return-to-customer comments are still waiting, and in how many orders.
+  // How many comments with the tag are still waiting, and in how many orders.
   const tagsLeft = el("strong", { class: "tags-left", text: "…" });
   const ordersLeft = el("span", { class: "muted" });
   const updateTagsLeft = (loading) => {
@@ -237,7 +254,7 @@ async function renderSendToClient() {
     ordersLeft.textContent = `in ${orders} order${orders === 1 ? "" : "s"}${uncheckedOnly ? " · not processed" : " · all"}`;
   };
   let listComplete = false;
-  // Orders of the loaded comments, oldest first: what "List to be send" is built from.
+  // Orders of the loaded comments, oldest first: what the tab's list is built from.
   const listOrders = () => [...new Set(shown.map(({ entry }) => entry.orderId))];
   const views = {
     comments: el("div", { class: "send-view" },
@@ -245,26 +262,26 @@ async function renderSendToClient() {
       el("div", { class: "send-head" }, el("h2", { text: "All comments" })),
       el("div", { class: "send-toolbar" },
         count,
-        el("button", { type: "button", class: "link-button", onclick: () => void renderSendToClient() }, "Refresh"),
+        el("button", { type: "button", class: "link-button", onclick: () => void renderTagTab(tab) }, "Refresh"),
         el("a", { class: "small", href: listUrl, target: "_blank", rel: "noopener", text: "Open in AWS ↗" })
       ),
       search,
       list
     ),
-    list: sendListView(listOrders, () => listComplete, uncheckedOnly)
+    list: tagListView(tab, listOrders, () => listComplete, uncheckedOnly)
   };
-  ui.send.replaceChildren(
-    el("div", { class: "send-summary" }, tagsLeft, ordersLeft, chip("#ret-return-to-customer"), sendFilterSwitch(uncheckedOnly)),
-    sendViewSwitch(views),
+  tab.section.replaceChildren(
+    el("div", { class: "send-summary" }, tagsLeft, ordersLeft, chip(config.chip), tagFilterSwitch(tab, uncheckedOnly)),
+    tagViewSwitch(tab, views),
     views.comments,
     views.list
   );
-  void renderSelectedOrder(selected, ownComments, token);
+  void renderSelectedOrder(selected, ownComments, alive);
   // AWS lists the newest first; the sidebar shows the oldest first, re-sorted after every page.
   const addEntries = (entries) => {
-    if (token !== sendToken) return;
+    if (!alive()) return;
     for (const entry of entries) {
-      shown.push({ entry, node: sendEntry(entry) });
+      shown.push({ entry, node: sendEntry(entry, config) });
       if (entry.orderId === pageOrderId) ownComments.append(translatableComment(entry.comment));
     }
     shown.sort((a, b) => compareOldestFirst(a.entry, b.entry));
@@ -275,16 +292,16 @@ async function renderSendToClient() {
   };
   let result;
   try {
-    result = await readCommentsList(SEND_TAG, { uncheckedOnly, onPage: addEntries });
+    result = await readCommentsList(config.tag, { uncheckedOnly, onPage: addEntries });
   } catch (error) {
-    if (token === sendToken) {
+    if (alive()) {
       count.textContent = shown.length ? `${shown.length} comments (not all pages loaded)` : "";
       updateTagsLeft(true);
       list.append(note(`Comments: ${errorText(error)}`, "error"));
     }
     return;
   }
-  if (token !== sendToken) return;
+  if (!alive()) return;
   if (!shown.length) list.replaceChildren(note("No comments with this tag."));
   count.textContent = result.complete ? `${shown.length} comments, oldest first` : `${shown.length} comments (page limit reached)`;
   updateTagsLeft(!result.complete);
@@ -293,22 +310,22 @@ async function renderSendToClient() {
   if (search.value.trim()) search.dispatchEvent(new Event("input"));
 }
 
-// "Comments" / "List to be send" inside the Send to client tab; the choice is remembered.
-function sendViewSwitch(views) {
+// "Comments" / list ("List to be send", "List to utilize") inside a tag tab; the choice is remembered.
+function tagViewSwitch(tab, views) {
   const buttons = {};
   const select = (name, save = true) => {
-    sendView = views[name] ? name : "comments";
+    tab.view = views[name] ? name : "comments";
     for (const [key, view] of Object.entries(views)) {
-      view.hidden = key !== sendView;
-      buttons[key].classList.toggle("active", key === sendView);
-      buttons[key].setAttribute("aria-pressed", String(key === sendView));
+      view.hidden = key !== tab.view;
+      buttons[key].classList.toggle("active", key === tab.view);
+      buttons[key].setAttribute("aria-pressed", String(key === tab.view));
     }
-    if (save) void chrome.storage.local.set({ [SEND_VIEW_KEY]: sendView }).catch(() => {
+    if (save) void chrome.storage.local.set({ [tab.config.keys.view]: tab.view }).catch(() => {
     });
   };
   buttons.comments = el("button", { type: "button", class: "filter-option", onclick: () => select("comments") }, "Comments");
-  buttons.list = el("button", { type: "button", class: "filter-option", onclick: () => select("list") }, "List to be send");
-  select(sendView, false);
+  buttons.list = el("button", { type: "button", class: "filter-option", onclick: () => select("list") }, tab.config.listTitle);
+  select(tab.view, false);
   return el("div", { class: "filter-switch send-views", role: "group", "aria-label": "View" }, buttons.comments, buttons.list);
 }
 
@@ -323,9 +340,9 @@ function lastLocation(history) {
   return best?.location || "";
 }
 
-// Rows of one order for "List to be send": one per reclamation PPC (Store Return rows of the order),
+// Rows of one order for the tag tab's list: one per reclamation PPC (Store Return rows of the order),
 // with the PPC's last location and the article. A Store Return row of N pieces and N PPCs gives 1 each.
-async function sendListRowsForOrder(orderId) {
+async function listRowsForOrder(orderId) {
   const claims = await readRetoureRowsByOrder(orderId);
   if (!claims.length) return [{ orderId, ppc: "", location: "No reclamation in Store Return", article: "", qty: 0 }];
   const rows = [];
@@ -350,11 +367,12 @@ async function sendListRowsForOrder(orderId) {
   return rows;
 }
 
-// "List to be send": order — PPC — last location — article — qty for the orders of the loaded
-// comments (current filter, oldest first). Built on demand, one order at a time; kept in
-// storage.local (no customer data: order numbers, PPCs, locations, articles, quantities), so an
-// interrupted build continues with the orders not yet in the list.
-function sendListView(getOrders, isComplete, uncheckedOnly) {
+// "List to be send" / "List to utilize": order — PPC — last location — article — qty for the orders
+// of the loaded comments (current filter, oldest first). Built on demand, one order at a time; kept
+// in storage.local under the tab's own key (no customer data: order numbers, PPCs, locations,
+// articles, quantities), so an interrupted build continues with the orders not yet in the list.
+function tagListView(tab, getOrders, isComplete, uncheckedOnly) {
+  const { config } = tab;
   let rows = [];
   let builtAt = "";
   let building = false;
@@ -366,7 +384,7 @@ function sendListView(getOrders, isComplete, uncheckedOnly) {
     el("thead", {}, el("tr", {}, ["Order", "PPC", "Last location", "Article", "Qty", ""].map((head) => el("th", { text: head })))),
     tbody
   );
-  const save = () => chrome.storage.local.set({ [SEND_LIST_KEY]: { rows, builtAt } }).catch(() => {
+  const save = () => chrome.storage.local.set({ [config.keys.list]: { rows, builtAt } }).catch(() => {
   });
   const render = () => {
     tbody.replaceChildren(...rows.map((row, index) => el("tr", { class: row.orderId === pageOrderId ? "current" : null },
@@ -417,7 +435,7 @@ function sendListView(getOrders, isComplete, uncheckedOnly) {
         status.textContent = `Order ${index + 1} / ${orders.length}: ${orderId}…`;
         let added;
         try {
-          added = await sendListRowsForOrder(orderId);
+          added = await listRowsForOrder(orderId);
         } catch (error) {
           if (error?.code === "AWS_LOGIN_REQUIRED") throw error;
           added = [{ orderId, ppc: "", location: `Store Return: ${errorText(error)}`, article: "", qty: 0 }];
@@ -443,22 +461,22 @@ function sendListView(getOrders, isComplete, uncheckedOnly) {
   buildButton.addEventListener("click", () => void build());
   // Reload: fresh comments list (drops orders already processed), then the whole table again with
   // fresh Store Return rows and locations. The tab is redrawn, so the request is handed over in
-  // sendListReloadPending and picked up by the new view once its orders are loaded.
+  // tab.reloadPending and picked up by the new view once its orders are loaded.
   const reloadButton = el("button", {
     type: "button",
     class: "copy-text",
     title: "Load the comments again and rebuild the whole list with current locations",
     onclick: () => {
       if (building) return;
-      sendListReloadPending = true;
+      tab.reloadPending = true;
       clearAwsCache();
-      void renderSendToClient();
+      void renderTagTab(tab);
     }
   }, "Reload");
   const toTsv = () => [["Order", "PPC", "Last location", "Article", "Qty"], ...rows.map((row) => [row.orderId, row.ppc, row.location, row.article, row.qty || ""])]
     .map((cells) => cells.map((cell) => String(cell ?? "").replace(/[\t\r\n]+/g, " ")).join("\t")).join("\n");
   const view = el("div", { class: "send-view", hidden: true },
-    el("div", { class: "send-head" }, el("h2", { text: "List to be send" }), el("span", { class: "muted", text: uncheckedOnly ? "· not processed" : "· all" })),
+    el("div", { class: "send-head" }, el("h2", { text: config.listTitle }), el("span", { class: "muted", text: uncheckedOnly ? "· not processed" : "· all" })),
     el("div", { class: "send-toolbar" },
       buildButton,
       reloadButton,
@@ -471,7 +489,7 @@ function sendListView(getOrders, isComplete, uncheckedOnly) {
             status.textContent = "The list is empty — build it first.";
             return;
           }
-          printPickList(rows, { builtAt, filter: uncheckedOnly ? "not processed" : "all" });
+          printPickList(rows, { title: config.pickTitle, builtAt, filter: uncheckedOnly ? "not processed" : "all" });
         }
       }, "Print pick list"),
       copyTextButton("Copy table", toTsv),
@@ -494,8 +512,8 @@ function sendListView(getOrders, isComplete, uncheckedOnly) {
     table
   );
   updateBuildLabel();
-  const restored = chrome.storage.local.get(SEND_LIST_KEY).then((stored) => {
-    const saved = stored?.[SEND_LIST_KEY];
+  const restored = chrome.storage.local.get(config.keys.list).then((stored) => {
+    const saved = stored?.[config.keys.list];
     rows = Array.isArray(saved?.rows) ? saved.rows.filter((row) => ORDER_RE.test(String(row?.orderId || ""))) : [];
     builtAt = typeof saved?.builtAt === "string" ? saved.builtAt : "";
     render();
@@ -504,8 +522,8 @@ function sendListView(getOrders, isComplete, uncheckedOnly) {
   });
   view.addEventListener("orders-loaded", () => {
     updateBuildLabel();
-    if (!sendListReloadPending) return;
-    sendListReloadPending = false;
+    if (!tab.reloadPending) return;
+    tab.reloadPending = false;
     void restored.then(() => build({ reset: true }));
   });
   return view;
@@ -537,10 +555,10 @@ function escapeHtml(value) {
   return String(value ?? "").replace(/[&<>"']/g, (char) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", "\"": "&quot;", "'": "&#39;" })[char]);
 }
 
-// A4 pick list: the rows of "List to be send" sorted by shelf location (rows without a shelf at the
+// A4 pick list: the rows of a tag tab's list sorted by shelf location (rows without a shelf at the
 // end), a heavy line where the rack (first two parts) changes, an empty ✓ box per row. Printed from
 // a hidden frame with Chrome's print dialog (preview, printer or PDF).
-function printPickList(rows, { builtAt = "", filter = "" } = {}) {
+function printPickList(rows, { title = "", builtAt = "", filter = "" } = {}) {
   const items = rows.filter((row) => row.ppc || row.article).map((row) => ({ ...row, parts: locationParts(row.location) }));
   const skipped = new Set(rows.filter((row) => !row.ppc && !row.article).map((row) => row.orderId)).size;
   items.sort((a, b) => {
@@ -588,7 +606,7 @@ tr.group td { font-weight: bold; background: #eee; border-top: 1.5pt solid #000;
 .check { width: 10mm; }
 .check::after { content: ""; display: inline-block; width: 4.5mm; height: 4.5mm; border: 1pt solid #000; }
 </style></head><body>
-<h1>Pick list · Send to client</h1>
+<h1>Pick list${title ? ` · ${escapeHtml(title)}` : ""}</h1>
 <p class="meta">Printed ${escapeHtml(printedAt)}${builtAt ? ` · list built ${escapeHtml(builtAt)}` : ""}${filter ? ` · ${escapeHtml(filter)}` : ""} · ${items.length} rows · ${pieces} pcs · ${orders} orders · sorted by location${skipped ? ` · ${skipped} order${skipped === 1 ? "" : "s"} without reclamation not listed` : ""}</p>
 <table><thead><tr><th>#</th><th>Order</th><th>PPC</th><th>Last location</th><th>Article</th><th>Qty</th><th>✓</th></tr></thead><tbody>${body}</tbody></table>
 </body></html>`;
@@ -608,18 +626,18 @@ tr.group td { font-weight: bold; background: #eee; border-top: 1.5pt solid #000;
 }
 
 // "Not processed" (Sprawdzony: Nie) / "All"; the choice is remembered and reloads the list.
-function sendFilterSwitch(uncheckedOnly) {
+function tagFilterSwitch(tab, uncheckedOnly) {
   const option = (label, value, title) => el("button", {
     type: "button",
     class: value === uncheckedOnly ? "filter-option active" : "filter-option",
     title,
     "aria-pressed": String(value === uncheckedOnly),
     onclick: () => {
-      if (value === sendUncheckedOnly) return;
-      sendUncheckedOnly = value;
-      void chrome.storage.local.set({ [SEND_FILTER_KEY]: value ? "unchecked" : "all" }).catch(() => {
+      if (value === tab.uncheckedOnly) return;
+      tab.uncheckedOnly = value;
+      void chrome.storage.local.set({ [tab.config.keys.filter]: value ? "unchecked" : "all" }).catch(() => {
       });
-      void renderSendToClient();
+      void renderTagTab(tab);
     }
   }, label);
   return el("div", { class: "filter-switch", role: "group", "aria-label": "Filter" },
@@ -634,7 +652,7 @@ function compareOldestFirst(a, b) {
 }
 
 // Photos attached to the comments of the order open on the left, loaded one by one.
-async function renderSelectedOrder(box, ownComments, token) {
+async function renderSelectedOrder(box, ownComments, alive) {
   const status = el("span", { class: "muted", text: "Loading…" });
   const gallery = el("div", { class: "gallery" });
   const claims = el("div", { class: "send-claims" }, note("Loading the reclamation from Store Return…"));
@@ -654,18 +672,18 @@ async function renderSelectedOrder(box, ownComments, token) {
       part("PPC history", histories)
     )
   );
-  void renderOrderClaims(claims, histories, token);
+  void renderOrderClaims(claims, histories, alive);
   let photos;
   try {
     photos = await readOrderCommentPhotos(pageOrderId);
   } catch (error) {
-    if (token === sendToken) {
+    if (alive()) {
       status.textContent = `· ${errorText(error)}`;
       status.className = "error";
     }
     return;
   }
-  if (token !== sendToken) return;
+  if (!alive()) return;
   if (!photos.length) {
     status.textContent = "· no photos in the comments";
     return;
@@ -678,7 +696,7 @@ async function renderSelectedOrder(box, ownComments, token) {
     } catch {
       failed += 1;
     }
-    if (token !== sendToken) {
+    if (!alive()) {
       urls.forEach((url) => URL.revokeObjectURL(url));
       return;
     }
@@ -691,15 +709,15 @@ async function renderSelectedOrder(box, ownComments, token) {
 
 // Articles and PPCs the order's reclamations (RMA) were created for: Store Return rows of this order,
 // then the PPC history of each of those PPCs (with return reasons under its orders).
-async function renderOrderClaims(box, histories, token) {
+async function renderOrderClaims(box, histories, alive) {
   let rows;
   try {
     rows = await readRetoureRowsByOrder(pageOrderId);
   } catch (error) {
-    if (token === sendToken) box.replaceChildren(note(`Store Return: ${errorText(error)}`, "error"));
+    if (alive()) box.replaceChildren(note(`Store Return: ${errorText(error)}`, "error"));
     return;
   }
-  if (token !== sendToken) return;
+  if (!alive()) return;
   if (!rows.length) {
     box.replaceChildren(note("No reclamation for this order in Store Return."));
     return;
@@ -714,7 +732,6 @@ async function renderOrderClaims(box, histories, token) {
       .filter(([, value]) => value)
       .map(([label, value]) => [el("dt", { text: label }), el("dd", { text: value })]))
   )));
-  const alive = () => token === sendToken;
   const entries = [...new Map(rows.flatMap((row) => row.ppcs.map((ppc) => [ppc, row.article]))).entries()];
   const slots = entries.map(() => el("div", { class: "ppc-slot" }, note("Loading PPC history…")));
   histories.replaceChildren(...slots);
@@ -786,9 +803,9 @@ function freeTranslateErrorText(error) {
   return "Translation failed.";
 }
 
-function sendEntry(entry) {
+function sendEntry(entry, config) {
   const current = entry.orderId === pageOrderId;
-  const otherTags = entry.tags.filter((tag) => !/ret-return-to-customer/i.test(tag));
+  const otherTags = entry.tags.filter((tag) => tag.toLowerCase() !== config.chip.toLowerCase());
   return el("article", {
     class: current ? "send-item current" : "send-item",
     title: current ? "Open on the left" : `Open order ${entry.orderId} on the left`,
@@ -1477,9 +1494,12 @@ export async function start() {
   if (!ORDER_RE.test(pageOrderId) || !document.body) return;
   const response = await chrome.runtime.sendMessage({ type: "PS_CASE_REQUEST" }).catch(() => null);
   if (!response?.isViewer) return;
-  const stored = await chrome.storage.local.get([COLLAPSED_KEY, WIDTH_KEY, TAB_KEY, SEND_FILTER_KEY, SEND_VIEW_KEY]).catch(() => ({}));
-  sendUncheckedOnly = stored[SEND_FILTER_KEY] !== "all";
-  sendView = stored[SEND_VIEW_KEY] === "list" ? "list" : "comments";
+  const tabKeys = Object.values(TAG_TABS).flatMap(({ keys }) => [keys.filter, keys.view]);
+  const stored = await chrome.storage.local.get([COLLAPSED_KEY, WIDTH_KEY, TAB_KEY, ...tabKeys]).catch(() => ({}));
+  for (const tab of Object.values(tagTabs)) {
+    tab.uncheckedOnly = stored[tab.config.keys.filter] !== "all";
+    tab.view = stored[tab.config.keys.view] === "list" ? "list" : "comments";
+  }
   layout = { width: clampWidth(stored[WIDTH_KEY] || DEFAULT_WIDTH), collapsed: stored[COLLAPSED_KEY] === true };
   ui = buildUi();
   applyLayout();

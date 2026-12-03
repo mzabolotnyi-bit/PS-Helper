@@ -4,7 +4,8 @@ export var PRODUCT_RE = /^\d{5,10}$/;
 export var PPC_RE = /^(\d{10,20})R?$/;
 // Comment tags the comments list may be filtered by (values of the page's own tag filter).
 export var COMMENT_TAGS = Object.freeze({
-  returnToCustomer: "order_comment_tag_ret-return-to-customer"
+  returnToCustomer: "order_comment_tag_ret-return-to-customer",
+  utilization: "order_comment_tag_ret-utilization"
 });
 // The page's largest page size; pages are chained by the "Newer →" cursor (lastId, previousLastId).
 var COMMENTS_PER_PAGE = "150";

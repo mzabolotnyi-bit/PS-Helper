@@ -39,6 +39,7 @@ PS Helper (Chrome, окно на втором мониторе): страниц�
    история PPC, готовый комментарий EN/RU по Issue (23 шаблона), вкладки предыдущих заказов
    «PS Send to client»: комментарии AWS с тегом #ret-return-to-customer, фото из комментариев,
    «List to be send» с локализациями и печатью листа сборки
+   «PS Dispose»: то же для тега #ret-utilization (Sprawdzony: Nie), список «List to utilize»
 ```
 
 ## Идентификаторы и ссылки
@@ -53,14 +54,14 @@ PS Helper (Chrome, окно на втором мониторе): страниц�
 | AppSheet | appId `79ef8b18-f414-4491-820e-164da652038b`, appName `ProblemSolve-913766976` |
 | AWS | `https://aws.autodoc.de/order/view/<OrderID>` |
 
-## Текущее состояние (2026-12-01)
+## Текущее состояние (2026-12-03)
 
 | Часть | Версия |
 |---|---|
 | Форма PS mobile | релиз `2026.11.05.2`, версия развёртывания **23** (2026-11-06) |
 | AppSheetPrep.gs | с `syncProcessedByOrder_` (2026-11-04) |
 | AppSheet | вкладки Komentarze + ALL, Issue — выпадающий список, «Artykuł i PPC» (2026-11-06) |
-| PS Helper | **0.17.0** (2026-11-09) |
+| PS Helper | **0.18.0** (2026-12-03) |
 | Этикетка AWS Helper | печатает `…|KOM:…|RSN:…`; `PPC:a,b` — по желанию |
 
 ## Как обновлять
@@ -85,6 +86,7 @@ PS Helper (Chrome, окно на втором мониторе): страниц�
 | 05.11 | 9 причин с RSN из QR, ускорение загрузки фото, ALL и зелёная подсветка, Issue-список |
 | 06.11 | поле скана нескольких этикеток, причина на каждый PPC, очистка формы, компактный вид, «Artykuł i PPC» |
 | 06–09.11 | PS Helper 0.8–0.17: несколько артикулов в кейсе, «PS Send to client», List to be send |
+| 03.12 | PS Helper 0.18: вкладка «PS Dispose» (#ret-utilization) |
 
 Полные журналы: [parts-mobile-ps/changelog.md](parts-mobile-ps/changelog.md),
 [PS-Helper-Extension/README.md → История версий](../PS-Helper-Extension/README.md#история-версий).

@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "PS Helper",
-  "version": "0.17.0",
+  "version": "0.18.0",
   "description": "Problem Solve: opens the AWS order of the case open in AppSheet in its own window, with product photos and PPC history.",
   "minimum_chrome_version": "116",
   "permissions": [

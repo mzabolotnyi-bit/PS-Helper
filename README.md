@@ -15,7 +15,7 @@
 | **Google-таблица «Problem Solve»**, вкладка «Parts mobile PS» | реестр: строка = 1 PPC (артикул, причина, комментарий, фото, ZIP, статус) | — | [01-sheet.md](docs/parts-mobile-ps/01-sheet.md) |
 | **AppSheetPrep.gs** (скрипт таблицы) | Row ID, Foto 1–10, RAR URL, перенос «Przeprocesowano» на все PPC заказа | [src/sheet-bound/AppSheetPrep.gs](src/sheet-bound/AppSheetPrep.gs) | [03-appsheetprep.md](docs/parts-mobile-ps/03-appsheetprep.md) |
 | **AppSheet «Problem Solve»** | операторы PS: вкладки «Komentarze» (заказы к обработке) и «ALL», карточка заказа с фото и «Artykuł i PPC» | конфигурация в редакторе AppSheet | [04-appsheet.md](docs/parts-mobile-ps/04-appsheet.md) |
-| **PS Helper** (Chrome-расширение MV3, v0.17.0) | окно с заказом AWS для кейса из AppSheet: проблемные артикулы, фото, история PPC, готовые комментарии EN/RU; вкладка «PS Send to client» | [PS-Helper-Extension/](PS-Helper-Extension/) | [PS-Helper-Extension/README.md](PS-Helper-Extension/README.md) |
+| **PS Helper** (Chrome-расширение MV3, v0.18.0) | окно с заказом AWS для кейса из AppSheet: проблемные артикулы, фото, история PPC, готовые комментарии EN/RU; вкладки «PS Send to client» и «PS Dispose» | [PS-Helper-Extension/](PS-Helper-Extension/) | [PS-Helper-Extension/README.md](PS-Helper-Extension/README.md) |
 
 Полная схема потоков данных, идентификаторы и текущее состояние — **[docs/00-overview.md](docs/00-overview.md)**.
 
